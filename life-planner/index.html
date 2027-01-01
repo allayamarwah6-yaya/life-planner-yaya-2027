@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Summit 2027 — Life Planner, Kompre &amp; Skripsi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile overlay -->
+    <div id="sidebarOverlay" class="sidebar-overlay" onclick="toggleSidebar(false)"></div>
+
+    <!-- LEFT SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand-header">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="11" fill="#F1ECF7"/>
+            <path d="M7 27L16.2 10.5C17 9.1 19 9.1 19.8 10.5L29 27H7Z" fill="#5D4D7A"/>
+            <path d="M14.2 18.5L18 11.7L21.8 18.5L19.6 17.3L18 19.2L16.4 17.3L14.2 18.5Z" fill="#FAF7F4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">summit <span>2027</span></div>
+          <div class="brand-subtitle">YOUR LIFE PLANNER</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">PLAN</div>
+      <nav class="sidebar-nav" id="sidebarNav">
+        <button class="nav-item active" data-view="today">
+          <span class="nav-icon">☀</span><span>Today</span>
+        </button>
+        <button class="nav-item" data-view="weekly">
+          <span class="nav-icon">▤</span><span>Weekly plan</span>
+        </button>
+        <button class="nav-item" data-view="kompre">
+          <span class="nav-icon">▲</span><span>Kompre 1 Bulan</span>
+          <span class="nav-badge" id="navKompreBadge">60</span>
+        </button>
+        <button class="nav-item" data-view="thesis">
+          <span class="nav-icon">✎</span><span>Thesis tracker</span>
+        </button>
+        <button class="nav-item" data-view="calendar">
+          <span class="nav-icon">▦</span><span>Calendar</span>
+        </button>
+        <button class="nav-item" data-view="study">
+          <span class="nav-icon">◷</span><span>Study room</span>
+        </button>
+        <button class="nav-item" data-view="goals">
+          <span class="nav-icon">⚑</span><span>Goals</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="profile-card" onclick="switchView('settings')" title="Ubah profil">
+          <div class="profile-avatar" id="sidebarAvatar">E</div>
+          <div class="profile-info">
+            <div class="profile-name" id="sidebarName">Explorer</div>
+            <div class="profile-motto" id="sidebarMotto">One step at a time.</div>
+          </div>
+        </div>
+        <button class="nav-item nav-settings" data-view="settings">
+          <span class="nav-icon">⚙</span><span>Settings &amp; backup</span>
+        </button>
+        <div class="storage-indicator">
+          <span class="status-dot" id="notifStatusDot"></span>
+          <span id="sidebarNotifText">Tersimpan lokal di perangkat</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-area">
+      <!-- TOP BAR -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="mobile-menu-btn" onclick="toggleSidebar(true)" aria-label="Buka menu">☰</button>
+          <div>
+            <div class="page-kicker" id="pageKicker">YOUR BASE CAMP</div>
+            <h1 class="page-title" id="pageTitle">Today</h1>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="stat-pill pill-streak" title="Hari berturut-turut menyelesaikan target">
+            <span>🔥</span> <span id="statStreak">0 day streak</span>
+          </div>
+          <div class="stat-pill pill-xp" title="Total Experience Points">
+            <span>✦</span> <span id="statXP">0 XP</span>
+          </div>
+          <div class="stat-pill pill-level" title="Level Pendakian">
+            <span>▲</span> <span id="statLevel">Level 1</span>
+          </div>
+          <button class="stat-pill pill-notif" id="notifQuickBtn" onclick="handleNotifQuickClick()" title="Status Notifikasi Pengingat">
+            <span id="notifQuickIcon">🔔</span> <span id="notifQuickLabel">Aktifkan Notif</span>
+          </button>
+          <button class="btn-primary btn-add-main" onclick="openTaskModal()">
+            + Tambah Jadwal
+          </button>
+        </div>
+      </header>
+
+      <!-- DYNAMIC VIEW CONTAINER -->
+      <div id="viewContainer" class="view-container"></div>
+    </main>
+  </div>
+
+  <!-- MODAL: ADD / EDIT ACTIVITY -->
+  <div id="taskModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="taskModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="taskModalTitle">Tambah Kegiatan Baru</h2>
+          <p class="modal-sub">Atur jadwal harian, belajar kompre, menulis skripsi, dan pengingat notifikasi.</p>
+        </div>
+        <button class="icon-close" onclick="closeTaskModal()" aria-label="Tutup">✕</button>
+      </div>
+      <form id="taskForm" onsubmit="saveTaskForm(event)">
+        <input type="hidden" id="taskId" />
+        <div class="form-grid">
+          <div class="form-group full">
+            <label for="taskTitle">Judul Kegiatan / Materi *</label>
+            <input type="text" id="taskTitle" required placeholder="Contoh: Menulis Bab 3 Skripsi / Belajar Limit Fungsi" />
+          </div>
+
+          <div class="form-group">
+            <label for="taskDate">Tanggal *</label>
+            <input type="date" id="taskDate" required />
+          </div>
+          <div class="form-group">
+            <label for="taskCategory">Kategori *</label>
+            <select id="taskCategory">
+              <option value="Analisis Real">Kompre — Analisis Real (Prioritas)</option>
+              <option value="Kalkulus">Kompre — Kalkulus (Prioritas)</option>
+              <option value="Statistika">Kompre — Statistika (Prioritas)</option>
+              <option value="Aljabar">Kompre — Aljabar</option>
+              <option value="Algoritma & Daspro">Kompre — Algoritma &amp; Daspro</option>
+              <option value="Majelis 1">Kompre — Majelis 1 &amp; Al-Qur'an</option>
+              <option value="Simulasi">Kompre — Simulasi Terpadu</option>
+              <option value="Skripsi">Menulis Skripsi</option>
+              <option value="Harian">Kegiatan Harian / Pribadi</option>
+              <option value="Skill">Pengembangan Skill / Lainnya</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="taskStart">Jam Mulai *</label>
+            <input type="time" id="taskStart" value="08:00" required />
+          </div>
+          <div class="form-group">
+            <label for="taskEnd">Jam Selesai</label>
+            <input type="time" id="taskEnd" value="10:00" />
+          </div>
+
+          <div class="form-group">
+            <label for="taskRemind">Notifikasi Pengingat</label>
+            <select id="taskRemind">
+              <option value="10">10 menit sebelum mulai</option>
+              <option value="0">Tepat saat jam mulai</option>
+              <option value="5">5 menit sebelum mulai</option>
+              <option value="15">15 menit sebelum mulai</option>
+              <option value="30">30 menit sebelum mulai</option>
+              <option value="-1">Matikan notifikasi</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="taskRepeat">Pengulangan (Saat Buat Baru)</label>
+            <select id="taskRepeat">
+              <option value="none">Sekali saja</option>
+              <option value="daily7">Ulangi tiap hari (7 hari ke depan)</option>
+              <option value="weekdays">Ulangi Senin–Jumat (2 minggu)</option>
+              <option value="weekly4">Ulangi mingguan (4 minggu)</option>
+            </select>
+          </div>
+
+          <div class="form-group full">
+            <label for="taskLink">Link Referensi / Google Drive / Google Docs (Opsional)</label>
+            <input type="url" id="taskLink" placeholder="https://drive.google.com/..." />
+          </div>
+
+          <div class="form-group full">
+            <label for="taskNotes">Catatan / File Acuan</label>
+            <textarea id="taskNotes" rows="3" placeholder="Tulis target spesifik, file PDF acuan, atau poin revisi..."></textarea>
+          </div>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="deleteTaskBtn" class="btn-danger hidden" onclick="deleteCurrentTask()">Hapus Kegiatan</button>
+          <div class="spacer"></div>
+          <button type="button" class="btn-ghost" onclick="closeTaskModal()">Batal</button>
+          <button type="submit" class="btn-primary">Simpan Jadwal</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REFLECTION -->
+  <div id="reflectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <div>
+          <h2>January 2027 Reset &amp; Reflection</h2>
+          <p class="modal-sub">Ambil jeda sejenak untuk menulis niat, evaluasi, dan rasa syukur Anda.</p>
+        </div>
+        <button class="icon-close" onclick="closeReflectModal()">✕</button>
+      </div>
+      <div class="form-group">
+        <label for="reflectWord">Kata Kunci Tahun 2027</label>
+        <input type="text" id="reflectWord" placeholder="Growth, Konsisten, Lulus..." />
+      </div>
+      <div class="form-group">
+        <label for="reflectWins">Pencapaian / Hal yang Disyukuri Hari Ini</label>
+        <textarea id="reflectWins" rows="3" placeholder="Contoh: Berhasil paham pembuktian epsilon-delta & selesai 1 subbab skripsi..."></textarea>
+      </div>
+      <div class="form-group">
+        <label for="reflectFocus">Fokus Perbaikan Besok</label>
+        <textarea id="reflectFocus" rows="3" placeholder="Contoh: Lebih fokus di Sesi 1 pagi dan tambah muraja'ah An-Naba..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <div class="spacer"></div>
+        <button type="button" class="btn-ghost" onclick="closeReflectModal()">Tutup</button>
+        <button type="button" class="btn-primary" onclick="saveReflection()">Simpan Refleksi (+10 XP)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ACTIVE REMINDER ALERT -->
+  <div id="reminderModal" class="modal-backdrop hidden" role="alertdialog" aria-modal="true">
+    <div class="modal-card modal-sm reminder-card">
+      <div class="reminder-badge">🔔 PENGINGAT JADWAL</div>
+      <h2 id="remTitle">Waktunya Belajar!</h2>
+      <p id="remTime" class="reminder-time"></p>
+      <p id="remNotes" class="reminder-notes"></p>
+      <div id="remLinkWrap" class="hidden" style="margin-bottom:14px;">
+        <a id="remLink" href="#" target="_blank" rel="noopener" class="drive-chip">↗ Buka Link Referensi / GDrive</a>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" onclick="snoozeReminder()">Tunda 5 Menit</button>
+        <button type="button" class="btn-secondary" onclick="startReminderInStudyRoom()">Mulai di Study Room</button>
+        <button type="button" class="btn-primary" onclick="dismissReminder()">Siap, Mulai!</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="data-kompre.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
