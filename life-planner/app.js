@@ -2,7 +2,8 @@
    SUMMIT 2027 — LIFE PLANNER (KOMPRE 1 BULAN, SKRIPSI & DAILY NOTIFICATIONS)
    ============================================================================ */
 
-const STORAGE_KEY = 'summit_2027_life_planner_v1';
+const STORAGE_KEY = 'summit_2027_life_planner_v2';
+const LEGACY_STORAGE_KEY = 'summit_2027_life_planner_v1';
 
 const CATEGORY_META = {
   'Analisis Real': { cls: 'cat-anril', dot: '#D97745', group: 'Kompre' },
@@ -111,9 +112,31 @@ function mergeById(savedArr, seedArr) {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
     const base = createInitialState();
+    if (!raw) {
+      // Smoothly migrate profile, thesis, goals, etc. from v1 if present, while adopting new v2 4-session schedule
+      const oldRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (oldRaw) {
+        const old = JSON.parse(oldRaw);
+        const migrated = {
+          ...base,
+          profile: { ...base.profile, ...(old.profile || {}) },
+          gamification: { ...base.gamification, ...(old.gamification || {}) },
+          thesis: { ...base.thesis, ...(old.thesis || {}) },
+          goals: (old.goals && old.goals.length) ? old.goals : base.goals,
+          majelis1Kisi: mergeById(old.majelis1Kisi, base.majelis1Kisi),
+          anNaba: (old.anNaba && old.anNaba.length) ? old.anNaba : base.anNaba,
+          coreTopics: mergeById(old.coreTopics, base.coreTopics),
+          practiceQuestions: mergeById(old.practiceQuestions, base.practiceQuestions),
+          scoreTargets: { ...base.scoreTargets, ...(old.scoreTargets || {}) },
+          reflections: old.reflections || [],
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+      return base;
+    }
+    const parsed = JSON.parse(raw);
     return {
       ...base,
       ...parsed,
@@ -885,7 +908,7 @@ function renderKompreView(container) {
         </select>
         <select onchange="kompreFilterWeek=this.value;renderCurrentView()" style="border:1px solid var(--border-strong);border-radius:10px;padding:7px 12px;font-size:0.83rem;background:#FFF;">
           <option value="all">Semua Minggu</option>
-          ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${kompreFilterWeek === String(w) ? 'selected' : ''}>Minggu ${w}</option>`).join('')}
+          ${[1, 2, 3, 4].map(w => `<option value="${w}" ${kompreFilterWeek === String(w) ? 'selected' : ''}>Minggu ${w}</option>`).join('')}
         </select>
         <span style="font-size:0.8rem;color:var(--text-muted);">Menampilkan ${filtered.length} sesi</span>
       </div>
@@ -1110,8 +1133,8 @@ function renderKompreView(container) {
     <div class="card" style="margin-bottom:18px;">
       <div class="section-header" style="margin-bottom:8px;">
         <div>
-          <h2>Progres Kompre 1 Bulan (2 – 31 Januari 2027)</h2>
-          <div style="font-size:0.82rem;color:var(--text-muted);">${doneCount} dari ${kompreTasks.length} sesi selesai (${pct}%) — Prioritas: Analisis Real, Kalkulus, Statistika</div>
+          <h2>Progres Kompre 4 Minggu (2 – 29 Januari 2027)</h2>
+          <div style="font-size:0.82rem;color:var(--text-muted);">${doneCount} dari ${kompreTasks.length} sesi Majelis 2 selesai (${pct}%) · S1 09:00–12:00 · S2 15:30–18:00 · S3 Skripsi 19:30–21:00 · S4 Juz 30 21:30–23:30</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <a class="btn-primary btn-sm" href="https://tr.ee/zKvGD1XmRD" target="_blank" rel="noopener">🔗 Linktree Kompre</a>
@@ -1167,7 +1190,7 @@ function renderKompreView(container) {
     </details>
 
     <div class="subtabs">
-      <button class="subtab-btn ${kompreSubtab === 'jadwal' ? 'active' : ''}" onclick="kompreSubtab='jadwal';renderCurrentView()">📋 Jadwal 60 Sesi</button>
+      <button class="subtab-btn ${kompreSubtab === 'jadwal' ? 'active' : ''}" onclick="kompreSubtab='jadwal';renderCurrentView()">📋 Jadwal 56 Sesi Kompre</button>
       <button class="subtab-btn ${kompreSubtab === 'latihan' ? 'active' : ''}" onclick="kompreSubtab='latihan';renderCurrentView()">📝 Materi Wajib &amp; Bank Soal</button>
       <button class="subtab-btn ${kompreSubtab === 'majelis1' ? 'active' : ''}" onclick="kompreSubtab='majelis1';renderCurrentView()">🕌 Kisi-Kisi Majelis 1 &amp; An-Naba</button>
       <button class="subtab-btn ${kompreSubtab === 'gdrive' ? 'active' : ''}" onclick="kompreSubtab='gdrive';renderCurrentView()">📁 Katalog Link GDrive</button>
