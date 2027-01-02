@@ -2,7 +2,8 @@
    SUMMIT 2027 — LIFE PLANNER (KOMPRE 1 BULAN, SKRIPSI & DAILY NOTIFICATIONS)
    ============================================================================ */
 
-const STORAGE_KEY = 'summit_2027_life_planner_v1';
+const STORAGE_KEY = 'summit_2027_life_planner_v2';
+const LEGACY_STORAGE_KEY = 'summit_2027_life_planner_v1';
 
 const CATEGORY_META = {
   'Analisis Real': { cls: 'cat-anril', dot: '#D97745', group: 'Kompre' },
@@ -43,6 +44,8 @@ function createInitialState() {
     tasks: JSON.parse(JSON.stringify(seed.kompreTasks)),
     majelis1Kisi: JSON.parse(JSON.stringify(seed.majelis1Kisi)),
     anNaba: JSON.parse(JSON.stringify(seed.anNaba)),
+    coreTopics: JSON.parse(JSON.stringify(seed.coreTopics || [])),
+    practiceQuestions: JSON.parse(JSON.stringify(seed.practiceQuestions || [])),
     thesis: {
       title: 'Tulis judul skripsi Anda di sini...',
       advisor1: 'Dosen Pembimbing 1',
@@ -68,6 +71,13 @@ function createInitialState() {
     ],
     reflections: [],
     firedReminders: {}, // key: `${taskId}_${date}_${remind}` -> timestamp
+    scoreTargets: {
+      'Kalkulus': 70,
+      'Statistika': 75,
+      'Aljabar': 65,
+      'Algoritma & Daspro': 60,
+      'Analisis Real': 45,
+    },
   };
 }
 
@@ -78,6 +88,8 @@ let todayFilter = 'all';
 let kompreSubtab = 'jadwal';
 let kompreFilterMatkul = 'all';
 let kompreFilterWeek = 'all';
+let practiceFilterMatkul = 'all';
+let strategyOpen = false;
 let calYear = Number(selectedDate.slice(0, 4));
 let calMonth = Number(selectedDate.slice(5, 7)) - 1;
 let activeReminderTaskId = null;
@@ -90,18 +102,51 @@ let timerRunning = false;
 let timerFocusedTaskId = '';
 
 // ---- PERSISTENCE ----
+function mergeById(savedArr, seedArr) {
+  if (!Array.isArray(savedArr) || savedArr.length === 0) return seedArr;
+  const existingIds = new Set(savedArr.map(x => x.id));
+  const extras = (seedArr || []).filter(x => !existingIds.has(x.id));
+  return [...savedArr, ...extras];
+}
+
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialState();
-    const parsed = JSON.parse(raw);
     const base = createInitialState();
+    if (!raw) {
+      // Smoothly migrate profile, thesis, goals, etc. from v1 if present, while adopting new v2 4-session schedule
+      const oldRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (oldRaw) {
+        const old = JSON.parse(oldRaw);
+        const migrated = {
+          ...base,
+          profile: { ...base.profile, ...(old.profile || {}) },
+          gamification: { ...base.gamification, ...(old.gamification || {}) },
+          thesis: { ...base.thesis, ...(old.thesis || {}) },
+          goals: (old.goals && old.goals.length) ? old.goals : base.goals,
+          majelis1Kisi: mergeById(old.majelis1Kisi, base.majelis1Kisi),
+          anNaba: (old.anNaba && old.anNaba.length) ? old.anNaba : base.anNaba,
+          coreTopics: mergeById(old.coreTopics, base.coreTopics),
+          practiceQuestions: mergeById(old.practiceQuestions, base.practiceQuestions),
+          scoreTargets: { ...base.scoreTargets, ...(old.scoreTargets || {}) },
+          reflections: old.reflections || [],
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
+      return base;
+    }
+    const parsed = JSON.parse(raw);
     return {
       ...base,
       ...parsed,
       profile: { ...base.profile, ...(parsed.profile || {}) },
       gamification: { ...base.gamification, ...(parsed.gamification || {}) },
       thesis: { ...base.thesis, ...(parsed.thesis || {}) },
+      majelis1Kisi: mergeById(parsed.majelis1Kisi, base.majelis1Kisi),
+      coreTopics: mergeById(parsed.coreTopics, base.coreTopics),
+      practiceQuestions: mergeById(parsed.practiceQuestions, base.practiceQuestions),
+      scoreTargets: { ...base.scoreTargets, ...(parsed.scoreTargets || {}) },
       firedReminders: parsed.firedReminders || {},
     };
   } catch (e) {
@@ -863,7 +908,7 @@ function renderKompreView(container) {
         </select>
         <select onchange="kompreFilterWeek=this.value;renderCurrentView()" style="border:1px solid var(--border-strong);border-radius:10px;padding:7px 12px;font-size:0.83rem;background:#FFF;">
           <option value="all">Semua Minggu</option>
-          ${[1, 2, 3, 4, 5].map(w => `<option value="${w}" ${kompreFilterWeek === String(w) ? 'selected' : ''}>Minggu ${w}</option>`).join('')}
+          ${[1, 2, 3, 4].map(w => `<option value="${w}" ${kompreFilterWeek === String(w) ? 'selected' : ''}>Minggu ${w}</option>`).join('')}
         </select>
         <span style="font-size:0.8rem;color:var(--text-muted);">Menampilkan ${filtered.length} sesi</span>
       </div>
@@ -923,7 +968,21 @@ function renderKompreView(container) {
         </table>
       </div>
 
-      <h3 style="font-family:var(--font-serif);margin-bottom:10px;">Kisi-Kisi Terpadu Majelis 1 (Dosen + File Google Drive)</h3>
+      <h3 style="font-family:var(--font-serif);margin-bottom:10px;">Materi Ringkas &amp; Script Jawaban Lisan Majelis 1 (9 Topik Inti)</h3>
+      <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:12px;">Klik tiap kartu untuk membaca rangkuman lengkap (Iman-Islam-Ihsan, WMI, Akhlak Kerja, Dakwah, 7 Ilmuwan Muslim, 5 Ayat Saintek, Kauliyah-Kauniyah, Sejarah Peradaban Islam, &amp; Script Percaya Tuhan).</p>
+      <div class="task-list" style="margin-bottom:26px;">
+        ${((window.KOMPRE_SEED && window.KOMPRE_SEED.majelis1Notes) || []).map(note => `
+          <details class="question-box solution-details">
+            <summary style="font-size:0.93rem;color:var(--text-main);">
+              <strong>${escapeHTML(note.title)}</strong>
+              <div style="font-size:0.78rem;font-weight:400;color:var(--text-muted);margin-top:2px;">${escapeHTML(note.summary)}</div>
+            </summary>
+            <pre class="solution-pre" style="margin-top:10px;">${escapeHTML(note.content)}</pre>
+          </details>
+        `).join('')}
+      </div>
+
+      <h3 style="font-family:var(--font-serif);margin-bottom:10px;">Kisi-Kisi Terpadu Majelis 1 (${state.majelis1Kisi.length} Topik — Dosen + Drive)</h3>
       <div class="data-table-wrap">
         <table class="data-table">
           <thead><tr><th>Topik</th><th>Penguji</th><th>Fokus Penguasaan</th><th>Drive</th><th>Status</th></tr></thead>
@@ -943,6 +1002,99 @@ function renderKompreView(container) {
             `).join('')}
           </tbody>
         </table>
+      </div>
+    `;
+  } else if (kompreSubtab === 'latihan') {
+    const pqDone = state.practiceQuestions.filter(q => q.done).length;
+    const ctSiap = state.coreTopics.filter(c => c.status === 'Siap').length;
+    bodyHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+        <div>
+          <h3 style="font-family:var(--font-serif);font-size:1.15rem;">Daftar 15 Materi Wajib Muncul di Kompre (${ctSiap}/${state.coreTopics.length} Siap)</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted);">Materi inti Kalkulus, Analisis, Aljabar, Statistika, dan Algoritma &amp; DDP beserta link folder GDrive.</p>
+        </div>
+        <a class="drive-chip" href="https://drive.google.com/drive/folders/1lX5MvTPX-liHbHVRP1kkRfFwgxh1S3kA" target="_blank" rel="noopener">↗ Buka Folder Utama kompre dinda</a>
+      </div>
+      <div class="data-table-wrap" style="margin-bottom:26px;">
+        <table class="data-table">
+          <thead><tr><th>Matkul</th><th>Materi Inti</th><th>Folder Materi</th><th>Status</th></tr></thead>
+          <tbody>
+            ${state.coreTopics.map((ct, idx) => `
+              <tr>
+                <td><span class="cat-chip ${getCatMeta(ct.matkul).cls}">${escapeHTML(ct.matkul)}</span></td>
+                <td><strong>${escapeHTML(ct.topic)}</strong></td>
+                <td><a class="drive-chip" href="${escapeHTML(ct.link)}" target="_blank" rel="noopener">↗ Buka Drive</a></td>
+                <td>
+                  <select onchange="updateCoreTopicStatus(${idx}, this.value)" style="border:1px solid var(--border-strong);border-radius:8px;padding:4px 8px;font-size:0.78rem;">
+                    ${['Belum', 'Dipahami', 'Siap'].map(st => `<option value="${st}" ${ct.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                  </select>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;">
+        <div>
+          <h3 style="font-family:var(--font-serif);font-size:1.15rem;">Bank Soal Latihan Kompre (${pqDone}/${state.practiceQuestions.length} Dikerjakan)</h3>
+          <p style="font-size:0.8rem;color:var(--text-muted);">Soal asli kompre dari PDF &amp; foto (Analisis, Kalkulus, Statistika, Aljabar, Algoritma) lengkap dengan pembahasan langkah demi langkah.</p>
+        </div>
+        <select onchange="practiceFilterMatkul=this.value;renderCurrentView()" style="border:1px solid var(--border-strong);border-radius:10px;padding:7px 12px;font-size:0.82rem;background:#FFF;">
+          <option value="all">Semua Matkul (${state.practiceQuestions.length})</option>
+          ${['Analisis Real', 'Kalkulus', 'Statistika', 'Aljabar', 'Algoritma & Daspro', 'Majelis 1'].map(m =>
+            `<option value="${m}" ${practiceFilterMatkul === m ? 'selected' : ''}>${m}</option>`
+          ).join('')}
+        </select>
+      </div>
+
+      <div class="task-list" style="margin-bottom:22px;">
+        ${state.practiceQuestions.map((q, idx) => ({ q, idx })).filter(({ q }) => practiceFilterMatkul === 'all' || q.matkul === practiceFilterMatkul).map(({ q, idx }) => `
+          <div class="question-box ${q.done ? 'done' : ''}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button class="task-check" style="${q.done ? 'background:#4E9A68;border-color:#4E9A68;color:#fff;' : ''}" onclick="togglePracticeDone(${idx})" title="Tandai sudah dikerjakan">${q.done ? '✓' : ''}</button>
+                <span class="cat-chip ${getCatMeta(q.matkul).cls}">${escapeHTML(q.matkul)}</span>
+                <span style="font-size:0.74rem;color:var(--text-muted);">${escapeHTML(q.source)}</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                ${q.link ? `<a class="drive-chip" href="${escapeHTML(q.link)}" target="_blank" rel="noopener">↗ GDrive</a>` : ''}
+                <button class="btn-secondary btn-sm" onclick="schedulePracticeQuestion(${idx})">+ Jadwalkan Latihan</button>
+              </div>
+            </div>
+            <div style="font-weight:700;font-size:0.95rem;margin-bottom:6px;">${escapeHTML(q.title)}</div>
+            <pre class="question-pre">${escapeHTML(q.question)}</pre>
+            <details class="solution-details">
+              <summary>👁 Lihat Pembahasan &amp; Kunci Jawaban</summary>
+              <pre class="solution-pre">${escapeHTML(q.solution)}</pre>
+            </details>
+          </div>
+        `).join('')}
+      </div>
+
+      <div style="border-top:1px solid var(--border);padding-top:16px;">
+        <h4 style="font-family:var(--font-serif);margin-bottom:10px;">+ Tambah Soal Latihan Sendiri</h4>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Mata Kuliah</label>
+            <select id="pqNewMatkul">
+              ${['Analisis Real', 'Kalkulus', 'Statistika', 'Aljabar', 'Algoritma & Daspro', 'Majelis 1'].map(m => `<option value="${m}">${m}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Judul Singkat Soal</label>
+            <input type="text" id="pqNewTitle" placeholder="Contoh: Soal Integral Substitusi Kating" />
+          </div>
+          <div class="form-group full">
+            <label>Teks Soal</label>
+            <textarea id="pqNewQuestion" rows="2" placeholder="Tulis soal latihan di sini..."></textarea>
+          </div>
+          <div class="form-group full">
+            <label>Pembahasan / Kunci Jawaban (Opsional)</label>
+            <textarea id="pqNewSolution" rows="2" placeholder="Tulis langkah penyelesaian atau catatan..."></textarea>
+          </div>
+        </div>
+        <button class="btn-primary btn-sm" style="margin-top:8px;" onclick="addCustomPracticeQuestion()">Simpan ke Bank Soal</button>
       </div>
     `;
   } else {
@@ -967,26 +1119,139 @@ function renderKompreView(container) {
     `;
   }
 
+  const stg = state.scoreTargets || {};
+  const scoreKeys = ['Kalkulus', 'Statistika', 'Aljabar', 'Algoritma & Daspro', 'Analisis Real'];
+  const totalTargetScore = scoreKeys.reduce((acc, k) => acc + Number(stg[k] || 0), 0);
+  const avgTargetScore = (totalTargetScore / 5).toFixed(1);
+  const scoreBadge = totalTargetScore >= 300
+    ? { bg: '#DCFCE7', fg: '#166534', text: `✓ Target Aman Tercapai (${totalTargetScore} / 500 · Rata-rata ${avgTargetScore})` }
+    : totalTargetScore >= 275
+      ? { bg: '#FEF3D1', fg: '#856404', text: `⚠ Lulus KKM >55 (${totalTargetScore} / 500), kejar target aman 300` }
+      : { bg: '#FEE2E2', fg: '#991B1B', text: `✕ Belum Memenuhi KKM Min. 275 (${totalTargetScore} / 500)` };
+
   container.innerHTML = `
     <div class="card" style="margin-bottom:18px;">
       <div class="section-header" style="margin-bottom:8px;">
         <div>
-          <h2>Progres Kompre 1 Bulan (2 – 31 Januari 2027)</h2>
-          <div style="font-size:0.82rem;color:var(--text-muted);">${doneCount} dari ${kompreTasks.length} sesi selesai (${pct}%) — Prioritas: Analisis Real, Kalkulus, Statistika</div>
+          <h2>Progres Kompre 4 Minggu (2 – 29 Januari 2027)</h2>
+          <div style="font-size:0.82rem;color:var(--text-muted);">${doneCount} dari ${kompreTasks.length} sesi Majelis 2 selesai (${pct}%) · S1 09:00–12:00 · S2 15:30–18:00 · S3 Skripsi 19:30–21:00 · S4 Juz 30 21:30–23:30</div>
         </div>
-        <button class="btn-secondary btn-sm" onclick="exportToICS()">📅 Export ke Google Calendar (.ICS)</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <a class="btn-primary btn-sm" href="https://tr.ee/zKvGD1XmRD" target="_blank" rel="noopener">🔗 Linktree Kompre</a>
+          <button class="btn-secondary btn-sm" onclick="exportToICS()">📅 Export ke Google Calendar (.ICS)</button>
+        </div>
       </div>
       <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
     </div>
 
+    <details class="card" style="margin-bottom:18px;" ${strategyOpen ? 'open' : ''} ontoggle="strategyOpen=this.open">
+      <summary style="cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <strong style="font-family:var(--font-serif);font-size:1.08rem;">🎯 Strategi Kelulusan Majelis 2 &amp; Kalkulator Target Skor</strong>
+          <div style="font-size:0.78rem;color:var(--text-muted);">KKM &gt; 55 · Minimal 275 · Target Aman 300 (klik untuk buka kalkulator &amp; template jawaban aman)</div>
+        </div>
+        <span class="cat-chip" style="background:${scoreBadge.bg};color:${scoreBadge.fg};">${scoreBadge.text}</span>
+      </summary>
+
+      <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border);">
+        <div class="grid-2" style="gap:16px;">
+          <div>
+            <h4 style="font-size:0.9rem;margin-bottom:10px;">Simulasi Pembagian Target Nilai 5 Matkul</h4>
+            ${scoreKeys.map(k => `
+              <div style="margin-bottom:10px;">
+                <div style="display:flex;justify-content:space-between;font-size:0.82rem;margin-bottom:3px;">
+                  <span><strong>${k}</strong></span>
+                  <span style="font-weight:700;color:var(--plum);">${stg[k] || 0}</span>
+                </div>
+                <input type="range" min="0" max="100" step="5" value="${stg[k] || 0}"
+                  oninput="updateScoreTarget('${k}', this.value)"
+                  style="width:100%;accent-color:var(--plum);cursor:pointer;" />
+              </div>
+            `).join('')}
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;font-size:0.82rem;">
+            <div style="padding:11px 13px;border-radius:12px;background:var(--bg-canvas);border:1px solid var(--border);">
+              <strong>1. Fokus 3 Matkul Andalan (Kejar 70–85):</strong><br/>
+              <span style="color:var(--text-muted);">Ulang dasar teori &amp; latihan soal terus-menerus pada 3 matkul terkuat Anda agar mendongkrak total skor melewati target aman 300.</span>
+            </div>
+            <div style="padding:11px 13px;border-radius:12px;background:#F2FAF4;border:1px solid #D1E7D6;">
+              <strong>2. Strategi Cepat Algoritma &amp; DDP (Struktur + Pola Umum):</strong><br/>
+              <span style="color:#254B30;">Hafalkan struktur baku: <code>ALGORITMA Nama → KAMUS/DEKLARASI (variabel: integer/real) → DESKRIPSI (input → if/for/while → output)</code> + pola umum (faktorial, luas segitiga/lingkaran, prima, min/max).</span>
+            </div>
+            <div style="padding:11px 13px;border-radius:12px;background:#FFF7F2;border:1px solid #F2D8C9;">
+              <strong>3. Strategi Anti-Kosong Analisis Real (Hafal Definisi &amp; Kerangka):</strong><br/>
+              <span style="color:#6D3418;">• <strong>Kontinu di c:</strong> tulis 3 syarat: (1) f(c) ada, (2) lim x→c f(x) ada, (3) lim = f(c).<br/>
+              • <strong>Kerangka ε-δ / ε-k:</strong> <em>"Ambil sebarang ε &gt; 0. Pilih δ = ... (atau k ∈ ℕ dengan Sifat Archimedes). Maka untuk setiap ... berlaku |f(x)-f(c)| &lt; ε."</em></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <div class="subtabs">
-      <button class="subtab-btn ${kompreSubtab === 'jadwal' ? 'active' : ''}" onclick="kompreSubtab='jadwal';renderCurrentView()">📋 Jadwal 60 Sesi</button>
+      <button class="subtab-btn ${kompreSubtab === 'jadwal' ? 'active' : ''}" onclick="kompreSubtab='jadwal';renderCurrentView()">📋 Jadwal 56 Sesi Kompre</button>
+      <button class="subtab-btn ${kompreSubtab === 'latihan' ? 'active' : ''}" onclick="kompreSubtab='latihan';renderCurrentView()">📝 Materi Wajib &amp; Bank Soal</button>
       <button class="subtab-btn ${kompreSubtab === 'majelis1' ? 'active' : ''}" onclick="kompreSubtab='majelis1';renderCurrentView()">🕌 Kisi-Kisi Majelis 1 &amp; An-Naba</button>
       <button class="subtab-btn ${kompreSubtab === 'gdrive' ? 'active' : ''}" onclick="kompreSubtab='gdrive';renderCurrentView()">📁 Katalog Link GDrive</button>
     </div>
 
     <div class="card">${bodyHTML}</div>
   `;
+}
+
+function updateScoreTarget(matkul, val) {
+  state.scoreTargets[matkul] = Number(val);
+  saveState();
+  renderCurrentView();
+}
+
+function updateCoreTopicStatus(idx, val) {
+  state.coreTopics[idx].status = val;
+  if (val === 'Siap') addXP(15);
+  saveState();
+  renderCurrentView();
+}
+
+function togglePracticeDone(idx) {
+  const q = state.practiceQuestions[idx];
+  q.done = !q.done;
+  addXP(q.done ? 20 : -20);
+  if (q.done) showToast('✓ Soal latihan selesai! +20 XP');
+  saveState();
+  renderCurrentView();
+}
+
+function schedulePracticeQuestion(idx) {
+  const q = state.practiceQuestions[idx];
+  openTaskModal(null, selectedDate, q.matkul);
+  document.getElementById('taskTitle').value = `Latihan Soal: ${q.title}`;
+  document.getElementById('taskNotes').value = q.question.slice(0, 220);
+  if (q.link) document.getElementById('taskLink').value = q.link;
+}
+
+function addCustomPracticeQuestion() {
+  const matkul = document.getElementById('pqNewMatkul').value;
+  const title = document.getElementById('pqNewTitle').value.trim();
+  const question = document.getElementById('pqNewQuestion').value.trim();
+  const solution = document.getElementById('pqNewSolution').value.trim() || 'Belum ada catatan pembahasan.';
+  if (!title || !question) {
+    showToast('Isi judul dan teks soal terlebih dahulu.');
+    return;
+  }
+  state.practiceQuestions.unshift({
+    id: 'pq-' + Date.now(),
+    matkul,
+    source: 'Tambahan Pribadi',
+    title,
+    question,
+    solution,
+    link: '',
+    done: false,
+  });
+  saveState();
+  renderCurrentView();
+  showToast('Soal latihan baru berhasil ditambahkan!');
 }
 
 function toggleAnNaba(idx, field) {
